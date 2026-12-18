@@ -1,0 +1,94 @@
+NoConcatenate
+Team_Access:
+LOAD
+    upper(USR_UDF_ORGUNITNAME7) as USR_UDF_ORGUNITNAME7,
+    Company
+FROM [lib://Qlik_SE_APP_Mapping/Shared Documents/General/Organisation - Resource mapping.xlsx]
+(ooxml, embedded labels, table is Access_rights);
+
+
+// Creating master list combained from workday information and users by team or
+
+Workday:
+Load
+'TCAD\' & UPPER(samaccountname) as USR_LOGIN,
+UPPER(department) AS USR_UDF_ORGUNITNAME7;
+SQL SELECT 
+	samaccountname,
+    department
+FROM "se_adw"."stallions_curated_master"."person_ldap"
+where samaccountname <> 'anri07';
+
+left join
+LOAD
+    USR_UDF_ORGUNITNAME7,
+    Company
+Resident Team_Access;
+Drop table Team_Access;
+
+Indvidual_Access:
+LOAD
+    upper(USR_LOGIN) as USR_LOGIN,
+    Company
+FROM [lib://Qlik_SE_APP_Mapping/Shared Documents/General/Organisation - Resource mapping.xlsx]
+(ooxml, embedded labels, table is [Specific_Users]);
+
+
+NoConcatenate
+Workday_tmp:
+LOAD USR_LOGIN,
+	USR_LOGIN as USR_LOGIN_TMP,
+    'SE CSD Partner Mgmt Support CW CWNWF' as USR_UDF_ORGUNITNAME7,
+    Company
+    Resident Indvidual_Access;
+
+Concatenate(Workday_tmp)
+load * resident Workday 
+where NOT Exists(USR_LOGIN_TMP, USR_LOGIN);
+DROP Tables Workday, Indvidual_Access;
+
+tmpAccess_Table:
+LOAD 
+    USR_LOGIN as USERID, 
+    If(isnull(Company), 'Telia', Company) as Company,
+        If(Company = 'Teleperformance', '1', if(Company='Releasy', '2', '*')) as REDUCTION
+RESIDENT Workday_tmp;
+
+Drop Table Workday_tmp;
+
+AccessTable_final:
+LOAD
+    'USER' AS ACCESS,
+    USERID,
+    REDUCTION
+Resident tmpAccess_Table
+Where REDUCTION = '1' or REDUCTION = '2';
+
+Concatenate (AccessTable_final)
+LOAD
+    'ADMIN' AS ACCESS,
+    USERID,
+    REDUCTION
+Resident tmpAccess_Table
+where REDUCTION = '*';
+
+Concatenate (AccessTable_final)
+load * inline [
+ACCESS, USERID, REDUCTION
+ADMIN,INTERNAL\SA_SCHEDULER,*
+];
+Drop Table tmpAccess_Table;
+
+
+Section Access;
+AccessTable:
+LOAD
+    ACCESS,
+    USERID,
+    REDUCTION
+Resident AccessTable_final;
+Section Application;
+
+// DROP Table AccessTable_final;
+
+EXIT Script;
