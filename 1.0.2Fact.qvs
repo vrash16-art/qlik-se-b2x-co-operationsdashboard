@@ -1,0 +1,497 @@
+// LIB CONNECT TO '$(Connection2)';
+f_t_agent_interaction_pur1070:
+LOAD *,
+AutoNumberHash256(agent_sk&'-'&DATE(date_id,'YYYY-MM-DD')) as Sales_Key,
+AutoNumberHash256("agent_sk"&'-'&"date_id") as WI_KEY,
+AutoNumberHash256("agent_sk"&'-'&"agent_interaction_id") as STATUS_KEY
+;
+SQL SELECT DISTINCT
+	"agent_interaction_id",
+    "agent_sk",
+    CONCAT("agent_sk","transaction_date") as ACT_KEY,
+    "interaction_id",
+    "call_back_initiated_by_agent_sk",
+//     "transaction_date_time",
+    "transaction_date" as date_id,
+    "interaction_medium_type_sk",
+    "original_interaction_medium_type_sk",
+    "interaction_release_type_sk",
+    "errand_sk",
+    "agent_queue_sk",
+//     "interaction_create_time",
+//     "interaction_close_time",
+    "requeued_time",
+    "recall_flag",
+    "interaction_view_task_number",
+    "queue_limit_denied_flag",
+//     "no_recording_flag",
+    "campaign_reason",
+    "campaign_outcome",
+    "chats_answered_flag",
+    "chats_requeued_flag",
+    "workitems_answered_flag",
+    "workitems_requeued_flag",
+    "ivr_calls_answered_flag",
+    "ivr_calls_requeued_flag",
+    "callback_calls_made_flag",
+    "callback_calls_answered_flag",
+    "campaign_calls_answered_flag",
+    "campaign_calls_made_flag",
+    "calls_transferred_flag",
+    "consult_outbound_calls_made_flag",
+    "calls_made_no_errand_flag",
+    "medallia_contact_id"
+FROM "se_adw".business."f_t_agent_interaction"
+//FROM "se_adw"."v_business_pur1070"."f_t_agent_interaction_pur1070"
+where transaction_date >= '$(v_StartDate)';
+
+INT_STATUS_TMP:
+SQL SELECT 
+    SPLIT_PART(agent_interaction_id, '-', 1) || '-' ||
+	SPLIT_PART(agent_interaction_id, '-', 2) || '-' ||
+	LEFT(SPLIT_PART(agent_interaction_id, '-', 3), 8) AS agent_interaction_id,
+	cast("interaction_status_stop_time" as date)  AS date_id,
+    agent_sk,
+    interaction_id,
+    interaction_medium_type_sk,
+    original_interaction_medium_type_sk
+FROM "se_adw".business."f_t_agent_interaction_status";
+//FROM "se_adw"."v_business_pur1070"."f_t_agent_interaction_status_pur1070";
+
+Concatenate(f_t_agent_interaction_pur1070)
+LOAD AutoNumberHash256("agent_sk"&'-'&"agent_interaction_id") as STATUS_KEY,
+	 agent_interaction_id,
+	 date_id,
+     agent_sk,
+     interaction_id,
+     interaction_medium_type_sk,
+     original_interaction_medium_type_sk
+// 	 DATE(date_id,'YYYY-MM-DD hh:mm:dd')  AS transaction_date_time
+Resident INT_STATUS_TMP
+where date_id >= '$(v_StartDate)';
+
+DROP Table INT_STATUS_TMP;
+
+Concatenate(f_t_agent_interaction_pur1070)
+LOAD *,
+AutoNumberHash256("agent_sk"&'-'&"date_id") as WI_KEY;
+SQL SELECT
+"agent_sk",
+"snap_date" as date_id
+FROM "se_adw".business."f_p_d_agent_workload"
+//FROM "se_adw"."v_business_pur1070"."f_p_d_agent_workload_pur1070"
+where snap_date >= '$(v_StartDate)';
+
+
+//adding activity data to fact for proper mapping
+Concatenate(f_t_agent_interaction_pur1070)
+LOAD *,
+AutoNumberHash256(agent_sk&'-'&date_id) as SICK_KEY
+where date_id >= '$(v_StartDate)';
+SQL SELECT 
+	"agent_sk",
+    "agent_activity_sk",
+    "activity_scheduled_time_in_seconds",
+	cast("agent_activity_schedule_date" as date) as agent_activity_schedule_date,
+    cast("agent_activity_schedule_date" as date) as date_id
+FROM "se_adw".business."f_a_agent_activity_schedule";
+//FROM "se_adw"."v_business_pur1070"."f_a_agent_activity_schedule_pur1070";
+
+// Concatenate(f_t_agent_interaction_pur1070)
+// LOAD 
+// agent_sk,
+// date_id,
+// AutoNumberHash256(agent_sk&'-'&DATE(date_id,'YYYY-MM-DD'));
+// //AutoNumberHash256(agent_sk&'-'&date_id) as Sales_Key;
+// SQL SELECT 
+// 	"agent_sk",
+//     cast("transaction_datetime" as date) as date_id
+// FROM "se_adw".business."f_t_agent_sales_goals";
+
+/*
+NoConcatenate
+f_t_agent_interaction_pur1070:
+LOAD *,
+AutoNumberHash256("agent_sk"&'-'&"date_id") as WI_KEY,
+AutoNumberHash256("agent_sk"&'-'&"agent_interaction_id") as STATUS_KEY
+RESIDENT INTERACTION;
+
+drop table INTERACTION;
+*/
+
+SICK:
+LOAD AutoNumberHash256(agent_sk&'-'&date_id) as SICK_KEY,
+	first_day_of_sick_leave_flag,
+    days_after_sick_leave_count
+    where date_id >= AddMonths(Today(),-6);
+SQL SELECT DISTINCT
+	"agent_sk",
+
+    cast("agent_activity_schedule_date" as date) as date_id,
+    first_day_of_sick_leave_flag,
+    days_after_sick_leave_count
+FROM business.f_a_agent_activity_schedule;
+
+
+//Added separately for Question_QuickSearch & Response_QuickSearch dimensions
+NoConcatenate
+MEDALLIA_TMP:
+SQL SELECT DISTINCT
+	"agent_interaction_id",
+    "interaction_id",
+	"medallia_contact_id",
+    "call_back_initiated_by_agent_sk",
+//     "transaction_date_time",
+    "transaction_date" as date_id,
+    "interaction_medium_type_sk",
+    "original_interaction_medium_type_sk",
+    "interaction_release_type_sk",
+    "errand_sk",
+    "agent_queue_sk",
+//     "interaction_create_time",
+//     "interaction_close_time",
+    "requeued_time",
+    "agent_sk",
+    "evaluation_of_satisfaction",
+    "customer_comment",
+    "evaluation_of_treatment",
+    "evaluation_of_knowledge",
+    "errand_solved_flag",
+    "contact_again_flag",
+    "got_offer_flag"
+FROM "se_adw".business."f_t_agent_interaction"
+//FROM "se_adw"."v_business_pur1070"."f_t_agent_interaction_pur1070"
+where "transaction_date" >= '$(v_StartDate)';
+
+
+MED_TMP:
+CrossTable(Question_QuickSearch, Response_QuickSearch, 12)
+Load
+    "agent_interaction_id",
+    "interaction_id",
+	"medallia_contact_id",
+    "call_back_initiated_by_agent_sk",
+//     "transaction_date_time",
+    "date_id",
+    "interaction_medium_type_sk",
+    "original_interaction_medium_type_sk",
+    "interaction_release_type_sk",
+    "errand_sk",
+    "agent_queue_sk",
+//     "interaction_create_time",
+//     "interaction_close_time",
+    "requeued_time",
+    "agent_sk",
+    "evaluation_of_satisfaction",
+    "customer_comment",
+    "evaluation_of_treatment",
+    "evaluation_of_knowledge",
+    "errand_solved_flag",
+    "contact_again_flag",
+    "got_offer_flag"
+RESIDENT MEDALLIA_TMP;
+
+Concatenate(f_t_agent_interaction_pur1070)
+LOAD 
+	*
+Resident MED_TMP;
+
+DROP TABLE MED_TMP;
+
+NoConcatenate
+MEDALLIA:
+LOAD 
+medallia_contact_id,
+evaluation_of_satisfaction,
+customer_comment,
+evaluation_of_treatment,
+evaluation_of_knowledge,
+errand_solved_flag,
+contact_again_flag,
+got_offer_flag
+RESIDENT MEDALLIA_TMP;
+    
+DROP TABLE MEDALLIA_TMP;
+
+NoConcatenate
+f_t_agent_interaction_status_pur1070:
+LOAD 
+// 	"agent_interaction_status_sk",
+//     "agent_interaction_id",
+    "agent_worklevel_sk",
+    AutoNumberHash256("agent_sk"&'-'&"agent_interaction_id") as STATUS_KEY,
+//    ApplyMap('d_agent_worklevel',"agent_worklevel_sk")  AS worklevel,
+    "interaction_status_start_time",
+    "interaction_status_stop_time",
+    "overall_time_in_seconds",
+    "paused_time_in_seconds",
+    "ready_time_in_seconds",
+    "on_call_time_in_seconds",
+    "workitem_time_in_seconds",
+    "chat_time_in_seconds",
+    "wrapup_time_in_seconds",
+    "queue_time_in_seconds",
+    "thirty_seconds_call_flag"
+    where date_id >= '$(v_StartDate)';
+SQL SELECT 
+// 	"agent_interaction_status_sk",
+    SPLIT_PART(agent_interaction_id, '-', 1) || '-' ||
+	SPLIT_PART(agent_interaction_id, '-', 2) || '-' ||
+	LEFT(SPLIT_PART(agent_interaction_id, '-', 3), 8) AS agent_interaction_id,
+    cast("interaction_status_stop_time" as date)  AS date_id,
+    "agent_sk",
+    "agent_worklevel_sk",
+    "interaction_status_start_time",
+    "interaction_status_stop_time",
+    "overall_time_in_seconds",
+    "paused_time_in_seconds",
+    "ready_time_in_seconds",
+    "on_call_time_in_seconds",
+    "workitem_time_in_seconds",
+    "chat_time_in_seconds",
+    "wrapup_time_in_seconds",
+    "queue_time_in_seconds",
+    "thirty_seconds_call_flag"
+FROM "se_adw".business."f_t_agent_interaction_status";
+//FROM "se_adw"."v_business_pur1070"."f_t_agent_interaction_status_pur1070";
+
+f_p_d_agent_workload_pur1070:
+LOAD  
+	AutoNumberHash256("agent_sk"&'-'&"snap_date") as WI_KEY,
+	"workitem_opened",
+    "workitem_closed",
+    "workitem_directly_closed",
+    "workitem_reassigned",
+    "workitem_cases",
+    "call_scheduled_time",
+    "actual_worked_time",
+    "adherence_difference",
+    "adherence";
+SQL SELECT 
+	"snap_date",
+    "agent_sk",  
+    "workitem_opened",
+    "workitem_closed",
+    "workitem_directly_closed",
+    "workitem_reassigned",
+    "workitem_cases",
+    "call_scheduled_time_in_seconds" as call_scheduled_time,
+    "actual_worked_time_in_seconds"  as actual_worked_time,
+    "adherence_difference",
+    "adherence"
+FROM "se_adw".business."f_p_d_agent_workload"
+//FROM "se_adw"."v_business_pur1070"."f_p_d_agent_workload_pur1070"
+where snap_date >= '$(v_StartDate)';
+
+// LIB CONNECT TO '$(Connection1)';
+
+NoConcatenate
+SMARTLOG:
+LOAD*
+where date_id >= '$(v_StartDate)';
+SQL SELECT "agent_sk",
+    "product_sk",
+    agent_competence_sk,
+    competence_commission_sk,
+    cast("transaction_datetime" as date) as date_id,
+    "focus_product_flag",
+    "quantity_of_product_sold",
+    "quantity_of_focus_product_sold",
+    "total_calls_answered",
+    "goal_quantity_errand",
+    "commission"
+FROM "se_adw".business."f_t_agent_sales_goals";
+
+
+// NoConcatenate
+// SMARTLOG_TMP:
+// LOAD
+//  	agent_sk,
+//     date_id,
+//     [YearMonth],
+//     Sales_Key,
+//     Sales_Calls_Key,
+//     "product_sk",
+//     "focus_product_flag",
+//     agent_competence_sk,
+//     competence_commission_sk,
+//     category
+// //     SUM("quantity_of_focus_product_sold")/sum("goal_quantity_errand") as Goal_fulfillment_test,
+//     RESIDENT SMARTLOG;
+//    group by agent_sk,date_id, [YearMonth],Sales_Key, Sales_Calls_Key,"product_sk","focus_product_flag",category,agent_competence_sk,competence_commission_sk;
+ 
+// outer join(SMARTLOG_TMP)
+NoConcatenate
+// Products_Sold:
+SMARTLOG_TMP:
+LOAD 
+	agent_sk,
+    date_id,
+    ApplyMap('MAP_CATEGORY',ApplyMap('MAP_PROD_GRP',"product_sk"),(if (WildMatch(ApplyMap('MAP_PROD_GRP',"product_sk"),'Bredband*'),'1',(If(ApplyMap('MAP_PROD_GRP',"product_sk") = 'NY TV Grundpaket','2'))))) as category,
+	Dual(
+        Date(MonthStart(date_id), 'YYYY-MM'),
+        MonthStart(date_id)
+    ) as [YearMonth],
+    AutoNumberHash256(agent_sk&'-'&DATE(date_id,'YYYY-MM-DD')) as Sales_Key,
+// 	AutoNumberHash256(agent_sk&'-'&date_id) as Sales_Key,
+	AutoNumberHash256(agent_sk&'-'&date_id) as Sales_Calls_Key,
+    "product_sk",
+    "focus_product_flag",
+    agent_competence_sk,
+    SUM("quantity_of_product_sold") as quantity_of_product_sold,
+    IF(MATCH(ApplyMap('MAP_PROD_GRP',"product_sk"),'Förl/uppgr postpaid','Trygghetspaketet','Nya Samla', 'Förlängning Postpaid','Kombo'),'0',SUM("quantity_of_focus_product_sold")) AS quantity_of_focus_product_sold,
+    SUM("goal_quantity_errand") AS "goal_quantity_errand",
+    sum(commission) as commission,
+    sum(commission*quantity_of_product_sold) as commission_check
+    RESIDENT SMARTLOG
+    group by agent_sk,date_id,"product_sk","focus_product_flag",agent_competence_sk;
+
+Concatenate(f_t_agent_interaction_pur1070)
+LOAD 
+agent_sk,
+date_id,
+Sales_Key
+resident SMARTLOG_TMP;
+     
+NoConcatenate     
+Total_Calls_Smartlog:
+Load 
+	AutoNumberHash256(agent_sk&'-'&date_id) as Sales_Calls_Key,
+    MAX("total_calls_answered") AS total_calls_answered
+    RESIDENT SMARTLOG
+    group by agent_sk&'-'&date_id;
+    
+DROP TABLE SMARTLOG;
+
+GOAL_FULFILLMENT_TEMP:
+LOAD 
+
+"agent_sk",
+agent_competence_sk,
+[YearMonth],
+category,
+(SUM("quantity_of_focus_product_sold")/sum("goal_quantity_errand"))*100  AS Goal_fulfillment_category
+RESIDENT SMARTLOG_TMP
+GROUP BY agent_sk, agent_competence_sk,[YearMonth],category;
+
+LEFT JOIN (SMARTLOG_TMP)
+LOAD 
+agent_sk,
+agent_competence_sk,
+[YearMonth],
+MIN(Goal_fulfillment_category) AS Min_Goal_Fulfillment
+Resident GOAL_FULFILLMENT_TEMP
+group by agent_sk,agent_competence_sk,[YearMonth];
+
+Drop Table GOAL_FULFILLMENT_TEMP;
+
+
+left join (SMARTLOG_TMP)
+LOAD 
+    agent_competence_sk,
+    competence_id,
+    YearMonth,
+    competence_name
+Resident Competence_Final where Exists(agent_competence_sk);
+
+drop  Table Competence_Final;
+
+f_t_agent_sales_goals_TMP:
+LOAD 
+agent_sk,
+date_id,
+Sales_Key,
+Sales_Calls_Key,
+"product_sk",
+"focus_product_flag",
+agent_competence_sk,
+// competence_commission_sk,
+category,
+quantity_of_product_sold,
+quantity_of_focus_product_sold,
+goal_quantity_errand,
+// Goal_fulfillment_test,
+//Goal_fulfillment_category,
+Min_Goal_Fulfillment,
+commission,
+commission_check,
+competence_id,
+competence_name
+Resident SMARTLOG_TMP;
+
+
+DROP TABLE SMARTLOG_TMP;
+
+// left join (f_t_agent_sales_goals_TMP)
+// load Distinct *
+// where Exists(agent_competence_sk);
+// SQL SELECT 
+// "agent_competence_sk",
+// "competence_id"
+// FROM "se_adw".business."d_agent_competence";
+
+Left Join(f_t_agent_sales_goals_TMP)
+IntervalMatch(Min_Goal_Fulfillment,competence_id)	
+LOAD 
+goal_fulfillment_from_pct,
+goal_fulfillment_to_pct,
+competence_id
+Resident BONUS_FACT;
+
+
+
+f_t_agent_sales_goals:
+LOAD 
+Sales_Key,
+Sales_Calls_Key,
+"product_sk",
+"focus_product_flag",
+agent_competence_sk,
+// competence_commission_sk,
+// category,
+quantity_of_product_sold,
+quantity_of_focus_product_sold,
+goal_quantity_errand,
+// Goal_fulfillment_test,
+// Goal_fulfillment_category,
+Min_Goal_Fulfillment,
+commission,
+commission_check,
+goal_fulfillment_from_pct,
+goal_fulfillment_to_pct,
+competence_id,
+competence_name,
+AutoNumberHash256(competence_id&goal_fulfillment_from_pct&goal_fulfillment_to_pct)  AS BONUS_KEY
+// APPLYMAP('MAP_BONUS',competence_id&goal_fulfillment_from_pct&goal_fulfillment_to_pct,1)
+// /*if(Min_Goal_Fulfillment<min(goal_fulfillment_from_pct),
+// 	ApplyMap('MAP_MIN_BONUS',competence_id),
+//     	if(Min_Goal_Fulfillment>max(goal_fulfillment_to_pct),
+//         	ApplyMap('MAP_MAX_BONUS',competence_id,1))
+// )*/
+//  AS "bonus_factor",
+//  if(isnull("competence_id"),'',APPLYMAP('MAP_BONUS',(competence_id&goal_fulfillment_from_pct&goal_fulfillment_to_pct),1)) as bonus_factor 
+ Resident f_t_agent_sales_goals_TMP;
+
+DROP Table BONUS_FACT;
+DROP TABLE f_t_agent_sales_goals_TMP;
+
+
+SET vCalendarDimension = 'Year';
+
+Calendar:
+LOAD
+    Date(date_id) as date_id,
+    Year(date_id) as [Year],
+    Dual(
+        Date(MonthStart(date_id), 'YYYY-MM'),
+        MonthStart(date_id)
+    ) as [YearMonth],
+    year(Date(date_id))&'-'&Week(Date(date_id)) as [YearWeek],
+    Dual(
+        WeekDay(date_id),
+        NUM(WeekDay(date_id))   					
+    ) as [Weekday]
+
+Resident f_t_agent_interaction_pur1070;
+
+EXIT SCRIPT;
