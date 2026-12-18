@@ -1,0 +1,356 @@
+LIB CONNECT TO '$(Connection1)';
+
+d_agent_pur1070:
+LOAD 
+	agent_sk,
+    agent_id,
+    agent_tcad,
+    team_name,
+    agent_name,
+    contract_name,
+    employment_duration_in_days,
+    if(IsNull(main_team), team_name, main_team) as main_team,
+    agent_business_area,
+    department,
+    agent_division,
+    reduction as REDUCTION;
+SQL SELECT "agent_sk",
+    "agent_id",
+    "agent_tcad",
+    "team_name",
+    "agent_name",
+    
+    "contract_name",
+    "employment_duration_in_days",
+    "main_team",
+    "agent_business_area",
+    department,
+    "agent_division",
+    "reduction"
+FROM "se_adw".business."d_agent";
+//FROM "se_adw"."v_business_pur1070"."d_agent_pur1070";
+
+NoConcatenate
+d_agent_queue_pur1070:
+LOAD *;
+SQL SELECT 
+    "agent_queue_sk",
+    "agent_queue_sk" as agent_queue_sk_check,
+    "agent_queue"
+FROM "se_adw".business."d_agent_queue";
+//FROM "se_adw"."v_business_pur1070"."d_agent_queue_pur1070";
+
+CONCATENATE(d_agent_queue_pur1070)
+Load
+agent_queue_sk,
+agent_queue
+where not Exists(agent_queue_sk_check,agent_queue_sk);
+SQL SELECT DISTINCT
+"agent_queue_sk",
+"domain_gui_description" AS agent_queue
+FROM "se_adw".business."f_t_agent_interaction";
+//FROM "se_adw"."v_business_pur1070"."f_t_agent_interaction_pur1070";
+
+DROP FIELD agent_queue_sk_check;
+
+SQL SELECT  
+    "errand_id",
+    "errand_sk",
+    "organisation_area",
+    errand,
+    "errand_division_organisation",
+    "division_competence",
+    "errand_division",
+    "errand_business_area",
+    "sub_competence"
+FROM "se_adw".business."d_errand";
+//FROM "se_adw"."v_business_pur1070"."d_errand_pur1070";
+
+// SQL SELECT "date_id",
+//     "year",
+//     "year_month",
+//     "year_week",
+//     "weekday"
+// // FROM "se_adw".business."d_calendar";
+// FROM "se_adw"."v_business_pur1070"."d_calendar_pur1070";
+
+NoConcatenate
+d_agent_activity_pur1070:
+LOAD 
+agent_activity_sk,
+agent_activity,
+if(IsNull(agent_activity_usage),'Activity information missing',agent_activity_usage) as agent_activity_usage,
+if(IsNull(agent_activity_type),'Activity information missing',agent_activity_type) as agent_activity_type;
+SQL SELECT "agent_activity_sk",
+    "agent_activity",
+    "agent_activity_type",
+    "agent_activity_usage"
+FROM "se_adw".business."d_agent_activity";
+//FROM "se_adw"."v_business_pur1070"."d_agent_activity_pur1070";
+
+LIB CONNECT TO '$(Connection2)';
+SQL SELECT
+    "agent_tcad"			as call_back_initiated_agent_tcad,
+    "call_back_initiated_by_agent_sk",
+    "team_name" 			as call_back_initiated_team_name,
+    "agent_name" 			as call_back_initiated_agent_name,
+    "contract_name"			as call_back_initiated_contract_name,
+    "main_team" 			as call_back_initiated_main_team,
+    "agent_business_area" 	as call_back_initiated_agent_business_area,
+    department 				as call_back_initiated_department,
+    "agent_division" 		as call_back_initiated_agent_division,
+    "employment_duration_in_days" as call_back_initiated_employment_time
+FROM "se_adw".business."v_d_call_back_initiated_by_agent";
+//FROM "se_adw"."v_business_pur1070"."v_d_call_back_initiated_by_agent_pur1070";
+
+
+Goals:
+LOAD
+    Competence,
+    "Sub-Competence",
+    KPI,
+    "Limit 1 (Red)",
+    "Limit 2 (Green)",
+    "Limit 3 (Green)",
+    "Limit 4 (Red)"
+// FROM [lib://Office_365_Sharepoint - aishwarya.aishwarya@teliacompany.com (tcad_pdv241)/Shared Documents/General/Måltal_TL_Dashboard.xlsx]
+// (ooxml, embedded labels, table is [Goals v2]);
+FROM [lib://Qlik_SE_APP_Mapping/Shared Documents/General/Måltal_TL_Dashboard.xlsx]
+(ooxml, embedded labels, table is [Goals v2]);
+
+
+LIB CONNECT TO '$(Connection1)';
+SQL SELECT "agent_worklevel_sk",
+    "agent_worklevel"
+FROM "se_adw".business."d_agent_worklevel";
+//FROM "se_adw"."v_business_pur1070"."d_agent_worklevel_pur1070";
+
+
+SQL SELECT "interaction_medium_type_sk",
+    "interaction_medium_type"
+FROM "se_adw".business."d_interaction_medium_type";
+//FROM "se_adw"."v_business_pur1070"."d_interaction_medium_type_pur1070";
+
+
+SQL SELECT "interaction_release_type_sk",
+    "interaction_release_type"
+FROM "se_adw".business."d_interaction_release_type";
+//FROM "se_adw"."v_business_pur1070"."d_interaction_release_type_pur1070";
+
+
+SQL SELECT "original_interaction_medium_type_sk",
+    "original_interaction_medium_type"
+FROM "se_adw".business."d_original_interaction_medium_type";
+//FROM "se_adw"."v_business_pur1070"."d_original_interaction_medium_type_pur1070";
+
+
+//Commission dimension tables
+
+LIB CONNECT TO '$(Connection1)';
+NoConcatenate
+dim_competence_bonus:
+LOAD *;
+SELECT *
+FROM "se_adw".business."dim_competence_bonus";
+
+MAP_CATEGORY:
+Mapping
+LOAD distinct
+product_group_name,
+category_no
+Resident dim_competence_bonus;
+
+// LIB CONNECT TO '$(Connection1)';
+//SMARTLOG
+
+v_d_product_smartlog:
+LOAD *,
+ApplyMap('MAP_CATEGORY',product_group_name,(if (WildMatch(product_group_name,'Bredband*'),'1',(If(product_group_name = 'NY TV Grundpaket','2'))))) as category;
+SQL SELECT "product_sk",
+    "product_rdm_sk",
+    "product_name",
+//     "product_group_name",
+    "product_level_2" as "product_group_name",
+    "product_id_smartlog",
+    "product_group_id_smartlog"
+//     "smartlog_organisation_id",
+//     "smartlog_parent_organisation_id"
+FROM "se_adw".business."d_product"
+where product_id_smartlog is not NULL;
+//FROM "se_adw".business."v_d_product_smartlog";
+
+
+DROP FIELD category_no;
+
+MAP_PROD_GRP:
+Mapping
+Load
+product_sk,
+product_group_name
+Resident v_d_product_smartlog;
+
+
+
+BONUS_FACT:
+Load Distinct
+competence_id,
+goal_fulfillment_from_pct,
+goal_fulfillment_to_pct,
+bonus_factor
+Resident dim_competence_bonus;
+
+
+DROP Table dim_competence_bonus;
+
+// LEFT JOIN(BONUS_FACT)
+// LOAD Distinct
+// competence_id,
+// min(bonus_factor) as min_bonus_factor,
+// max(bonus_factor) as max_bonus_factor
+// resident BONUS_FACT
+// GROUP BY competence_id;
+
+
+MAP_BONUS:
+LOAD 
+AutoNumberHash256(competence_id&goal_fulfillment_from_pct&goal_fulfillment_to_pct) as BONUS_KEY,
+bonus_factor
+Resident BONUS_FACT;
+
+// MAP_MIN_BONUS:
+// Mapping Load
+// competence_id,
+// min_bonus_factor
+// Resident BONUS_FACT;
+
+// MAP_MAX_BONUS:
+// Mapping Load
+// competence_id,
+// max_bonus_factor
+// Resident BONUS_FACT;
+
+// NoConcatenate
+// LOAD *,
+// ApplyMap('MAP_CATEGORY',product_group_name) as category_no
+// ;
+
+
+// d_agent_competence:
+// LOAD *;
+// SQL SELECT "agent_competence_sk",
+//     "competence_id",
+//     "telia_id"
+// //     "valid_from_datetime",
+// //     "valid_to_datetime"
+// FROM "se_adw".business."d_agent_competence";
+// LIB CONNECT TO '$(Connection1)';
+
+
+MAP_COMP:
+Mapping LOAD *;
+SQL SELECT 
+	distinct
+    "competence_id",
+    "competence_name"
+FROM "se_adw".business."d_competence_commission";
+
+
+/*  commenting temp to test the new logic
+d_agent_competence:
+LOAD *,
+APPLYMAP('MAP_COMP',competence_id) as competence_name;
+SQL SELECT 
+	distinct 
+    "agent_competence_sk",
+    "competence_id"
+//     "telia_id"
+//     "valid_from_datetime",
+//     "valid_to_datetime"
+FROM "se_adw".business."d_agent_competence";
+*/  
+
+
+// d_competence_commission:
+// LOAD *;
+// SQL SELECT "competence_commission_sk",
+//     "competence_id",
+//     "competence_name",
+//      "product_id"
+// //     "product_name",
+// //     "product_group_name",
+// //     commission
+// //     "valid_from_datetime",
+// //     "valid_to_datetime",
+// //     "elt_id",
+// //     "load_dttm"
+// FROM "se_adw".business."d_competence_commission";
+
+
+Competence:
+LOAD *;
+SQL SELECT 
+	distinct 
+    "agent_competence_sk",
+    "competence_id",
+    "telia_id",
+    "valid_from_datetime",
+    "valid_to_datetime"
+FROM "se_adw".business."d_agent_competence";
+
+
+//Generating Monthly value
+Competence_Monthly_Temp:
+LOAD
+    agent_competence_sk,
+    telia_id,
+    competence_id,
+    valid_from_datetime,
+    Date(MonthStart(
+        AddMonths(MonthStart(valid_from_datetime), IterNo()-1)),'YYYY-MM'
+    ) as YearMonth
+
+RESIDENT Competence
+
+WHILE
+    MonthStart(AddMonths(MonthStart(valid_from_datetime), IterNo()-1))
+    <= MonthStart(RangeMin(valid_to_datetime, Today()));
+
+
+//Identify the latest competence record per agent per month
+
+Competence_Latest:
+LOAD
+    telia_id,
+    YearMonth,
+    Max(valid_from_datetime) as Latest_valid_from
+
+RESIDENT Competence_Monthly_Temp
+
+GROUP BY
+    telia_id,
+    YearMonth;
+    
+//Retrieve the hash key and competence ID
+
+
+LEFT JOIN (Competence_Latest)
+LOAD
+    telia_id,
+    valid_from_datetime as Latest_valid_from,
+    agent_competence_sk,
+    competence_id
+
+RESIDENT Competence;
+
+
+Competence_Final:
+LOAD
+    agent_competence_sk,
+    competence_id,
+    YearMonth,
+    APPLYMAP('MAP_COMP',competence_id) as competence_name
+RESIDENT Competence_Latest;
+
+DROP TABLE Competence_Monthly_Temp;
+DROP TABLE Competence_Latest;
+DROP TABLE Competence;
